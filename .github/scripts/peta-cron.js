@@ -1,18 +1,47 @@
 const axios = require("axios");
-const cheerio = require("cheerio");
 const qs = require("qs");
 const fs = require("node:fs");
 const jsdom = require("jsdom");
 const { JSDOM } = jsdom;
+
+function extractSecurity(html) {
+  const dom = new JSDOM(html);
+  const data =
+    dom.window.document.getElementById("cfcs-filter-js-extra")?.textContent ??
+    "";
+  dom.window.close();
+  return data.slice(47, 57);
+}
+
+function extractCompanies(markup) {
+  const dom = new JSDOM(markup);
+  const liElements = dom.window.document.getElementsByTagName("li");
+  const entries = liElements.length;
+  const companies = [];
+
+  for (let i = 0; i < liElements.length; i++) {
+    if (liElements[i].textContent !== null) {
+      const entry = liElements[i].textContent;
+      if (entry.endsWith("FL")) {
+        companies.push(entry.slice(0, -2));
+      } else if (entry.endsWith("L") || entry.endsWith("F")) {
+        companies.push(entry.slice(0, -1));
+      } else {
+        companies.push(entry);
+      }
+    }
+  }
+
+  dom.window.close();
+  return { companies, entries };
+}
 
 async function fetchAndSavePETAData() {
   try {
     const html = await axios.get(
       "https://crueltyfree.peta.org/companies-dont-test/"
     );
-    const $ = cheerio.load(html.data);
-    const data = $("#cfcs-filter-js-extra").text();
-    const security = data.slice(47, 57);
+    const security = extractSecurity(html.data);
 
     const response = await axios({
       method: "post",
@@ -33,32 +62,13 @@ async function fetchAndSavePETAData() {
     const ul = jsonRes.html;
     const petali = ul.replace(/[\n|\t]/g, "");
 
-    const dom = new JSDOM(petali);
-    const array = [];
-    const liElements = dom.window.document.getElementsByTagName("li");
-    for (let i = 0; i < liElements.length; i++) {
-      if (liElements[i].textContent !== null) {
-        array.push(liElements[i].textContent);
-      }
-    }
+    const { companies, entries } = extractCompanies(petali);
 
     const output = {
       LAST_UPDATE: `${new Date().toLocaleString()} CET`,
-      ENTRIES: `${liElements.length}`,
-      PETA_DOES_NOT_TEST: [],
+      ENTRIES: `${entries}`,
+      PETA_DOES_NOT_TEST: companies,
     };
-
-    array.forEach((entry) => {
-      if (entry.endsWith("FL")) {
-        output.PETA_DOES_NOT_TEST.push(entry.slice(0, -2));
-      } else if (entry.endsWith("L")) {
-        output.PETA_DOES_NOT_TEST.push(entry.slice(0, -1));
-      } else if (entry.endsWith("F")) {
-        output.PETA_DOES_NOT_TEST.push(entry.slice(0, -1));
-      } else {
-        output.PETA_DOES_NOT_TEST.push(entry);
-      }
-    });
 
     fs.writeFileSync(
       "./peta_cruelty_free.json",
@@ -70,4 +80,8 @@ async function fetchAndSavePETAData() {
   }
 }
 
-fetchAndSavePETAData();
+module.exports = { extractCompanies, extractSecurity };
+
+if (require.main === module) {
+  void fetchAndSavePETAData();
+}

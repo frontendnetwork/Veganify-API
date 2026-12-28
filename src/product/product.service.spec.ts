@@ -5,7 +5,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 
 // bun:test does not export Mocked<T> yet; define a local utility
 type Mocked<T> = {
-  [K in keyof T]: T[K] extends (...args: any[]) => any
+  [K in keyof T]: T[K] extends (...args: never[]) => unknown
     ? ReturnType<typeof mock> & T[K]
     : T[K];
 };

@@ -6,7 +6,7 @@ import { Response } from "express";
 
 // bun:test does not export Mocked<T> yet; define a local utility
 type Mocked<T> = {
-  [K in keyof T]: T[K] extends (...args: any[]) => any
+  [K in keyof T]: T[K] extends (...args: never[]) => unknown
     ? ReturnType<typeof mock> & T[K]
     : T[K];
 };
@@ -103,7 +103,7 @@ describe("IngredientsV1Controller", () => {
     isVeganIngredients = ["tofu", "soy"];
 
     spyOn(jsonFileReader, "readJsonFile").mockImplementation(
-      (filename: string): Promise<any> => {
+      (filename: string): Promise<string[]> => {
         if (filename === "./isnotvegan.json") {
           return Promise.resolve(isNotVeganIngredients);
         }
